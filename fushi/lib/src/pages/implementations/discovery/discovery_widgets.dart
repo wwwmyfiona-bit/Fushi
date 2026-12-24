@@ -118,6 +118,42 @@ String discoveryProviderWarningMessage(List<ExternalProviderFailure> failures) {
   return t.video_discovery_provider_failed;
 }
 
+/// TMDB 未配置：内置 key 与用户自填都为空时，TMDB 发现 provider 会以
+/// providerId `tmdb` + kind [ExternalProviderFailureKind.unavailable] 失败
+/// （见 engine 的 VideoMetadataSearchDiscoveryProvider）。
+bool isTmdbNotConfiguredFailure(ExternalProviderFailure failure) =>
+    failure.providerId == 'tmdb' &&
+    failure.kind == ExternalProviderFailureKind.unavailable;
+
+/// 「TMDB 未配置」的提示文案：现有泛用文案只说「部分来源暂不可用」，用户不知道
+/// 要去哪填 key。这里给出可照着做的下一步。
+const String kTmdbNotConfiguredHint =
+    'TMDB 未配置：没有可用的 TMDB API 密钥，片名搜海报不可用。'
+    '到「设置 → 在线服务」填 TMDB API 密钥（或确认构建注入了内置 Key）后重试。';
+
+/// 发现页顶部的「TMDB 未配置」提示条（与通用失败横幅分开：这条是可操作的配置指引）。
+class TmdbNotConfiguredBanner extends StatelessWidget {
+  const TmdbNotConfiguredBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final FushiDesignTokens tokens = FushiDesignTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        tokens.spacing.page,
+        tokens.spacing.gap,
+        tokens.spacing.page,
+        0,
+      ),
+      child: const FushiInlineNotice(
+        severity: FushiNoticeSeverity.warning,
+        icon: Icons.key_off_outlined,
+        message: kTmdbNotConfiguredHint,
+      ),
+    );
+  }
+}
+
 /// 部分来源失败时压在结果上方的横幅：失败性质文案 + 失败来源的**展示名**。
 ///
 /// 只在「还有结果可看」时用；一个来源都没成功时调用方应换成整页

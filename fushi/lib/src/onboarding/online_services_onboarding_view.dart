@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fushi/src/media/video/dandanplay_client.dart';
+import 'package:fushi/src/media/video/jiaofu/jiaofu_source_page.dart';
 import 'package:fushi/src/media/video/scraper/tmdb_default_key.dart';
 import 'package:fushi/src/utils/components/fushi_staggered_entrance.dart';
 import 'package:fushi/src/utils/components/glass/fushi_icon.dart';
@@ -61,6 +64,15 @@ List<OnlineServiceOnboardingItem> onlineServiceOnboardingItems() =>
         link: Uri.parse('https://www.themoviedb.org/settings/api'),
       ),
       OnlineServiceOnboardingItem(
+        id: 'jiaofu',
+        title: '教父站',
+        requirement: t.onboarding_online_services_account,
+        description:
+            '真人影视在线源：搜片名 → 选线路（默认「奇异线路」）→ 播放页嗅探 m3u8 → 内部播放器播放。'
+            '登录态由应用内 WebView Cookie 保存，第一次进页面在站内登录一次即可。',
+        link: Uri.parse('https://www.xn--wcv59z.com/'),
+      ),
+      OnlineServiceOnboardingItem(
         id: 'jimaku',
         title: 'Jimaku',
         requirement: t.onboarding_online_services_key,
@@ -115,6 +127,7 @@ IconData onlineServiceOnboardingIcon(String id) => switch (id) {
   'jimaku' || 'opensubtitles' || 'subdl' => FushiIcons.subtitles,
   'dandanplay' => FushiIcons.quote,
   'servers' => FushiIcons.server,
+  'jiaofu' => FushiIcons.video,
   _ => FushiIcons.cloud,
 };
 
@@ -285,8 +298,15 @@ class OnlineServicesOnboardingPage extends StatelessWidget {
                   ),
                 ),
               ),
-              onOpenLink: (Uri url) =>
+              onOpenLink: (Uri url) {
+                if (isJiaofuServiceLink(url)) {
+                  unawaited(openJiaofuSource(context));
+                  return;
+                }
+                unawaited(
                   launchUrl(url, mode: LaunchMode.externalApplication),
+                );
+              },
             ),
           ),
         ),

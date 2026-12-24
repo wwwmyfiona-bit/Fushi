@@ -23,6 +23,7 @@ import 'package:fushi/src/onboarding/onboarding_sample_text.dart';
 import 'package:fushi/src/onboarding/onboarding_steps.dart';
 import 'package:fushi/src/onboarding/onboarding_system_permissions.dart';
 import 'package:fushi/src/onboarding/online_services_onboarding_view.dart';
+import 'package:fushi/src/media/video/jiaofu/jiaofu_source_page.dart';
 import 'package:fushi/src/onboarding/recommended_pack_tutorial_state.dart';
 import 'package:fushi/src/settings/settings_actions.dart'
     show buildLanguageSelector, buildBrightnessSelector;
@@ -1289,8 +1290,15 @@ class _OnboardingWizardPageState extends BasePageState<OnboardingWizardPage>
             OnlineServicesOnboardingView(
               showHeader: false,
               items: onlineServiceOnboardingItems(),
-              onOpenLink: (Uri url) =>
+              onOpenLink: (Uri url) {
+                if (isJiaofuServiceLink(url)) {
+                  unawaited(openJiaofuSource(context));
+                  return;
+                }
+                unawaited(
                   launchUrl(url, mode: LaunchMode.externalApplication),
+                );
+              },
               onConfigure: () => _pushPage(
                 (_) =>
                     SettingsDetailPage(destination: buildServicesDestination()),

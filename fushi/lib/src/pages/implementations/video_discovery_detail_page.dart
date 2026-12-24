@@ -118,6 +118,7 @@ class VideoDiscoveryActions {
     this.onOpenSubscriptions,
     this.onCancelDownloads,
     this.onAiAcquire,
+    this.onSearchJiaofu,
     this.detailsUpdates,
     this.loadAiringCalendar,
     this.acquisitionChannels,
@@ -171,6 +172,10 @@ class VideoDiscoveryActions {
   /// 参数是搜索框里已经输入的文字（空 = 没输入）：对话页拿它直接开聊，用户不用
   /// 把刚打过的作品名再打一遍。
   final ValueChanged<String?>? onAiAcquire;
+
+  /// 「教父站搜索」：拿作品标题直接进教父站页的站内搜索（实现在
+  /// `media/video/jiaofu/jiaofu_source_page.dart`）。null = 宿主没接（widget 测试）。
+  final ValueChanged<String>? onSearchJiaofu;
 
   /// 放送日历取数端口（发现页「今日放送」小模块用；生产装配 =
   /// `loadAiringCalendarWeek` 绑定 AppModel，与完整日历页同一条取数路径）。
@@ -709,6 +714,14 @@ class _VideoDiscoveryDetailPageState extends State<VideoDiscoveryDetailPage>
           icon: FushiIcons.aiAssistant,
           label: t.ai_video_acquire_entry,
           onSelected: () => onAi(item.reference.title),
+        ),
+      if (widget.actions.onSearchJiaofu
+          case final ValueChanged<String> onJiaofu)
+        MediaDetailMenuItem(
+          key: const ValueKey<String>('video-discovery-detail-jiaofu'),
+          icon: FushiIcons.video,
+          label: '教父站搜索',
+          onSelected: () => onJiaofu(item.reference.title),
         ),
       if (_openDownloadsFor(item) case final VoidCallback onDownloads)
         MediaDetailMenuItem(

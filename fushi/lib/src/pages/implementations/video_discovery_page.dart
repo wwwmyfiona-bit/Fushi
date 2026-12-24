@@ -1106,6 +1106,8 @@ class _VideoDiscoveryPageState extends State<VideoDiscoveryPage> {
       slivers: <Widget>[
         // 让出叠放在上面的浮动工具区（外壳页签 + 本页搜索 / 筛选行）。
         const SliverToBoxAdapter(child: FushiFloatingChromeInsetSpacer()),
+        if (_failures.any(isTmdbNotConfiguredFailure))
+          const SliverToBoxAdapter(child: TmdbNotConfiguredBanner()),
         if (_failures.isNotEmpty)
           SliverToBoxAdapter(
             child: DiscoveryProviderWarningBanner(
