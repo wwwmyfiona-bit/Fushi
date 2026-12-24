@@ -7,6 +7,7 @@ import 'package:fushi/src/pages/implementations/leaderboard/leaderboard_tab.dart
 import 'package:fushi/src/pages/implementations/leaderboard/leaderboard_user_page.dart';
 import 'package:fushi/src/pages/implementations/leaderboard/leaderboard_work_page.dart';
 import 'package:fushi/src/utils/misc/error_log_service.dart';
+import 'package:fushi/src/leaderboard/leaderboard_features.dart';
 import 'package:fushi/src/leaderboard/leaderboard_link.dart';
 import 'package:fushi/src/platform/deferred_link_queue.dart';
 
@@ -25,6 +26,8 @@ Future<void> openLeaderboardDeepLink(
   required NavigatorState? navigator,
   required Future<bool> Function() isLeaderboardActive,
 }) async {
+  // bebe 个人版基线：排行榜总入口关闭（entryEnabled=false）时不响应深链。
+  if (!LeaderboardFeatures.entryEnabled) return;
   if (navigator == null || !navigator.mounted) return;
   bool active;
   try {

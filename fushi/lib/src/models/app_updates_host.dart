@@ -132,7 +132,7 @@ class AppUpdatesHost {
   UpdateNotifier get systemNotifier =>
       _systemNotifier ??= LocalUpdateNotifier.isSupportedPlatform
       ? LocalUpdateNotifier(
-          appName: 'Fushi',
+          appName: 'bebe',
           androidChannelName: t.notification_channel_updates,
           groupTitle: t.updates_notification_header,
           onResponse: _onSystemNotificationResponse,

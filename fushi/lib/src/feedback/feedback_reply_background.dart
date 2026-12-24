@@ -50,7 +50,7 @@ import 'package:workmanager/workmanager.dart';
 
 /// 通知标题的兜底（主 isolate 还没写过本地化文案时）。正常路径下主 isolate 每次同步
 /// 调度都会把当前语言的 `t.feedback_reply_notification_title` 写进状态文件。
-const String _kFallbackAlertTitle = 'Fushi';
+const String _kFallbackAlertTitle = 'bebe';
 
 /// 一条新回复 → 一条系统通知：标题是固定文案（「开发者回复了你的反馈」），正文是反馈
 /// 标题，载荷带反馈 id（点击直达详情），通知 id 按反馈 id 派生（同一条再有回复 = 替换）。
@@ -110,7 +110,7 @@ Future<bool> runFeedbackReplyBackgroundTask({
         (await FeedbackReplyStateStore(root).read()).alertTitle ??
         _kFallbackAlertTitle;
     await postFeedbackReplyNotifications(
-      notifier ?? LocalUpdateNotifier(appName: 'Fushi'),
+      notifier ?? LocalUpdateNotifier(appName: 'bebe'),
       alerts,
       title: title,
     );

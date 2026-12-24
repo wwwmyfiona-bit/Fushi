@@ -10,8 +10,9 @@ import 'package:fushi/src/utils/components/glass/fushi_glass_controls.dart';
 const String kStartupSplashForegroundAsset =
     'assets/meta/splash_foreground.png';
 
-/// 与 `values*-v31/styles.xml` 的 `windowSplashScreenIconBackgroundColor` 同值。
-const Color kStartupSplashIconBackground = Color(0xFFE6E2F6);
+/// 启动画面圆形图标的底色：bebe 图标的白底（与 `values/colors.xml` 的
+/// `ic_launcher_background` 同色）。
+const Color kStartupSplashIconBackground = Color(0xFFFFFFFF);
 
 /// Android 12+ 带图标背景的启动图标规格：图标画布 240dp，被直径 160dp 的圆裁切。
 const double kStartupSplashIconCanvas = 240;

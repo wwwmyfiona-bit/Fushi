@@ -3559,7 +3559,7 @@ class PreferencesRepository extends ChangeNotifier
 
   /// 安装统计（`updates/usage_heartbeat.dart`）：是否每天发一次心跳。关掉后反馈也不再
   /// 附带安装 id。设备本地（[SyncRepository.deviceLocalPrefKeys]）：同意只对这台设备成立。
-  bool get usageStatsEnabled => prefOf<bool>('usage_stats_enabled', true);
+  bool get usageStatsEnabled => prefOf<bool>('usage_stats_enabled', false);
 
   Future<void> setUsageStatsEnabled(bool value) async {
     await setPref('usage_stats_enabled', value);
@@ -8190,7 +8190,7 @@ class PreferencesRepository extends ChangeNotifier
     notifyListeners();
   }
 
-  bool get updateNeverRemind => prefOf<bool>('update_never_remind', false);
+  bool get updateNeverRemind => prefOf<bool>('update_never_remind', true);
 
   Future<void> setUpdateNeverRemind(bool value) async {
     await setPref('update_never_remind', value);

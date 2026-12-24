@@ -659,7 +659,7 @@ void main([List<String> args = const <String>[]]) {
         }
       }
       StartupTimeline.mark('window-icon');
-      JustAudioMediaKit.title = 'Fushi';
+      JustAudioMediaKit.title = 'bebe';
       // 关闭 pitch-shift 控制（默认 true）。开启时 media_kit 的 setRate 会在每次调速时
       // 重写 mpv 的 `af` 音频滤镜图（scaletempo:scale=…）；在 Windows 上播放过程中反复
       // 重配滤镜图会触发 libmpv 进程级崩溃（有声书拖动倍速闪退，BUG-070）。本 app 从不
@@ -2396,7 +2396,7 @@ class _FushiReaderAppState extends ConsumerState<FushiReaderApp>
     final String text = data?.text?.trim() ?? '';
     if (text.isEmpty) {
       await DesktopTray.instance.showNotification(
-        title: 'Fushi',
+        title: 'bebe',
         body: t.floating_ball_clipboard_empty,
       );
       return;
@@ -2422,7 +2422,7 @@ class _FushiReaderAppState extends ConsumerState<FushiReaderApp>
     unawaited(prefs.setDesktopTrayHintShown(true));
     unawaited(
       DesktopTray.instance.showNotification(
-        title: 'Fushi',
+        title: 'bebe',
         body: t.desktop_tray_hidden_hint,
       ),
     );
@@ -4283,7 +4283,7 @@ class _FushiReaderAppState extends ConsumerState<FushiReaderApp>
         screenOcrAvailable: isDesktopSystemBallPlatform,
         clipboardLookupAvailable: true,
       ),
-      tooltip: 'Fushi',
+      tooltip: 'bebe',
       closeToTray: prefs.desktopCloseToTray,
       askBeforeClose: !prefs.containsKey(kDesktopCloseToTrayPref.name),
     );

@@ -813,7 +813,7 @@ final List<PrefKeyDef> kAppPrefKeyDefs = <PrefKeyDef>[
   ),
   PrefKey<bool>(
     'update_never_remind',
-    defaultValue: false,
+    defaultValue: true,
     policy: PrefPolicy.unscoped,
     kind: PrefKind.setting,
   ),

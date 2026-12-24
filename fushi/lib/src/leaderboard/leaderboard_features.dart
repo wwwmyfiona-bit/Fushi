@@ -6,6 +6,13 @@
 
 /// 排行榜各功能入口是否显示。
 abstract final class LeaderboardFeatures {
+  /// 排行榜总入口（bebe 个人版基线：默认关）。
+  ///
+  /// false = 首页工具栏的排行榜按钮 / 头像胶囊（点开排行榜）/ 设置里的
+  /// 「首页入口 · 排行榜」/ 排行榜深链全部不显示、不响应。页面类与客户端接口
+  /// 原样保留，改回 true 即恢复全部入口。
+  static bool entryEnabled = false;
+
   /// 好友：页头「好友」入口、好友榜（scope = friends）、用户页的加好友按钮。
   static bool friendsEnabled = false;
 

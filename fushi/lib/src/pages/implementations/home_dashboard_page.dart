@@ -138,6 +138,7 @@ import 'package:fushi/src/pages/implementations/statistics_center_page.dart';
 import 'package:fushi/src/pages/implementations/leaderboard/leaderboard_tab.dart';
 import 'package:fushi/src/pages/implementations/leaderboard/leaderboard_common.dart'
     show LeaderboardAvatar;
+import 'package:fushi/src/leaderboard/leaderboard_features.dart';
 import 'package:fushi/src/leaderboard/leaderboard_service.dart';
 import 'package:fushi_engine/leaderboard/leaderboard_models.dart'
     show LeaderboardSelf;
@@ -2690,7 +2691,9 @@ class _HomeDashboardPageState extends BaseModuleTabPageState<HomeDashboardPage>
                   )
                 : const SizedBox.shrink(),
             slot: _mastheadActions,
-            trailing: _HomeAvatarPill(onPressed: _openLeaderboard),
+            trailing: LeaderboardFeatures.entryEnabled
+                ? _HomeAvatarPill(onPressed: _openLeaderboard)
+                : null,
           );
         },
       ),
@@ -2731,7 +2734,10 @@ class _HomeDashboardPageState extends BaseModuleTabPageState<HomeDashboardPage>
         return HomeFloatingToolbar(
           // 2026-10 精简：左上角原「首页」标题胶囊换成用户头像（排行榜账户头像，
           // 没开账户时退回 Profile 名首字），点开排行榜（账户页在那里）。
-          leading: _HomeAvatarPill(onPressed: _openLeaderboard),
+          // bebe 个人版基线：排行榜总入口关闭（entryEnabled=false）时不显示头像胶囊。
+          leading: LeaderboardFeatures.entryEnabled
+              ? _HomeAvatarPill(onPressed: _openLeaderboard)
+              : const SizedBox.shrink(),
           visible: _toolbarScroll.visible,
           actions: _toolbarItems(appModel, unseen, feedbackUnseen),
         );
@@ -2800,12 +2806,14 @@ class _HomeDashboardPageState extends BaseModuleTabPageState<HomeDashboardPage>
             onPressed: _openCollections,
           ),
           // 排行榜：统计中心隔壁单独一颗按钮（2026-10-01 从统计中心 tab 抽出）。
-          FushiToolbarItem(
-            key: const ValueKey<String>('home-toolbar-leaderboard'),
-            icon: FushiIcons.trophy,
-            label: t.leaderboard_title,
-            onPressed: _openLeaderboard,
-          ),
+          // bebe 个人版基线：entryEnabled=false 时整颗按钮不出现。
+          if (LeaderboardFeatures.entryEnabled)
+            FushiToolbarItem(
+              key: const ValueKey<String>('home-toolbar-leaderboard'),
+              icon: FushiIcons.trophy,
+              label: t.leaderboard_title,
+              onPressed: _openLeaderboard,
+            ),
           // 反馈：提交问题 / 建议并看处理进度（悬浮球上也有同一个入口）。
           // 开发者有新回复时把条数写进 tooltip / 语义标签（同更新中心的做法）。
           FushiToolbarItem(
@@ -4548,6 +4556,7 @@ class _HomeDashboardPageState extends BaseModuleTabPageState<HomeDashboardPage>
 
   /// 排行榜入口（统计中心入口旁的独立按钮）。
   void _openLeaderboard() {
+    if (!LeaderboardFeatures.entryEnabled) return;
     Navigator.push(
       context,
       adaptivePageRoute<void>(

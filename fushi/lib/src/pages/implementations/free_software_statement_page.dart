@@ -78,6 +78,34 @@ class _StatementBody extends StatelessWidget {
     final FushiDesignTokens tokens = FushiDesignTokens.of(context);
     final List<Widget> blocks = <Widget>[
       if (showLocalNotice) _LocalNoticeCard(text: currentLocalNoticeText()),
+      // bebe 个人版（GPLv3 第 7 节附加条款 (c)）：声明这是基于 Fushi 的修改版，
+      // 并给出官方渠道链接。下方原有的 Fushi 声明与许可证信息原样保留。
+      AdaptiveSettingsSection(
+        title: '基于 Fushi 的修改版',
+        children: <Widget>[
+          Padding(
+            padding: EdgeInsets.only(bottom: tokens.spacing.gap),
+            child: Text(
+              'bebe 是基于 Fushi 的修改版，不是 Fushi 官方版本，与 Fushi 作者及官方无关联。'
+              'Fushi 的原作者声明、许可证信息与官方渠道在下方原样保留。',
+              key: const ValueKey<String>('free-software-modified-version'),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+          _link(
+            id: 'upstream-repo',
+            title: 'Fushi 官方仓库',
+            url: 'https://github.com/hajisensai/Fushi',
+            icon: FushiIcons.code,
+          ),
+          _link(
+            id: 'upstream-website',
+            title: 'Fushi 官网',
+            url: kOfficialWebsiteUrl,
+            icon: FushiIcons.language,
+          ),
+        ],
+      ),
       Padding(
         padding: EdgeInsets.only(bottom: tokens.spacing.gap),
         child: Column(

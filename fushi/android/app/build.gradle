@@ -259,7 +259,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "app.fushi.reader"
+        applicationId "com.bebe.reader"
         // 26 = Android 8.0。别降：见 compileOptions 与 extension_abi_guard.gradle（扩展 ABI）。
         minSdkVersion 26
         targetSdk 35

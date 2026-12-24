@@ -32,6 +32,7 @@ import 'package:fushi/src/pages/implementations/feedback/feedback_common.dart'
     show openFeedbackCenter, openFeedbackWithLogs;
 import 'package:fushi/src/pages/implementations/leaderboard/leaderboard_tab.dart'
     show LeaderboardPage;
+import 'package:fushi/src/leaderboard/leaderboard_features.dart';
 import 'package:fushi/src/pages/implementations/updates_center_open.dart'
     show openUpdatesCenter;
 import 'package:fushi/src/settings/settings_actions.dart';
@@ -104,13 +105,16 @@ SettingsSection _homeShortcutsSection() {
         onTap: (SettingsContext c) =>
             pushSettingsPage(c, (_) => const StatisticsCenterPage()),
       ),
-      SettingsNavigationItem(
-        id: 'system.home_shortcut_leaderboard',
-        title: t.leaderboard_title,
-        icon: FushiIcons.trophy,
-        onTap: (SettingsContext c) =>
-            pushSettingsPage(c, (_) => const LeaderboardPage()),
-      ),
+      // bebe 个人版基线：排行榜总入口关闭（LeaderboardFeatures.entryEnabled=false）
+      // 时不出这一行。
+      if (LeaderboardFeatures.entryEnabled)
+        SettingsNavigationItem(
+          id: 'system.home_shortcut_leaderboard',
+          title: t.leaderboard_title,
+          icon: FushiIcons.trophy,
+          onTap: (SettingsContext c) =>
+              pushSettingsPage(c, (_) => const LeaderboardPage()),
+        ),
     ],
   );
 }
@@ -929,7 +933,7 @@ SettingsDestination buildSystemDestination() {
             onTap: (SettingsContext c) => pushSettingsPage(
               c,
               (_) => LicensePage(
-                applicationName: 'Fushi',
+                applicationName: 'bebe',
                 applicationVersion: formatAppVersionDisplay(
                   c.appModel.packageInfo,
                   runningCodeVersion: fushiRunningCodeVersion,

@@ -48,7 +48,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <uses-feature android:name="android.hardware.nfc" android:required="false"/>
     <application
-        android:label="Fushi"
+        android:label="bebe"
         android:name=".FushiApplication"
         android:icon="@mipmap/launcher_icon_squircle"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -191,7 +191,7 @@
             android:name=".MainActivityDefault"
             android:targetActivity=".MainActivity"
             android:icon="@mipmap/launcher_icon_squircle"
-            android:label="Fushi"
+            android:label="bebe"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
@@ -211,7 +211,7 @@
             android:name=".MainActivityFushiFull"
             android:targetActivity=".MainActivity"
             android:icon="@mipmap/launcher_icon_squircle"
-            android:label="Fushi"
+            android:label="bebe"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -229,7 +229,7 @@
             android:name=".MainActivityFushiTransparent"
             android:targetActivity=".MainActivity"
             android:icon="@mipmap/launcher_icon_squircle"
-            android:label="Fushi"
+            android:label="bebe"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -250,7 +250,7 @@
             android:name=".MainActivityFushiMinimal"
             android:targetActivity=".MainActivity"
             android:icon="@mipmap/launcher_icon_squircle"
-            android:label="Fushi"
+            android:label="bebe"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -266,7 +266,7 @@
             android:name=".PopupDictFlutterActivity"
             android:theme="@style/PopupDictTheme"
             android:process=":popup"
-            android:taskAffinity="app.fushi.reader.popup"
+            android:taskAffinity="com.bebe.reader.popup"
             android:excludeFromRecents="true"
             android:autoRemoveFromRecents="true"
             android:launchMode="singleTop"
@@ -332,7 +332,7 @@
         <activity
             android:name=".ScreenCaptureRequestActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:taskAffinity="app.fushi.reader.screencapture"
+            android:taskAffinity="com.bebe.reader.screencapture"
             android:excludeFromRecents="true"
             android:autoRemoveFromRecents="true"
             android:launchMode="singleTop"
@@ -346,7 +346,7 @@
         <activity
             android:name=".CrossAppAudioRequestActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:taskAffinity="app.fushi.reader.audiocapture"
+            android:taskAffinity="com.bebe.reader.audiocapture"
             android:excludeFromRecents="true"
             android:autoRemoveFromRecents="true"
             android:launchMode="singleTop"
@@ -367,7 +367,7 @@
             android:name=".SecondScreenActivity"
             android:process=":second_screen"
             android:theme="@style/NormalTheme"
-            android:taskAffinity="app.fushi.reader.second_screen"
+            android:taskAffinity="com.bebe.reader.second_screen"
             android:excludeFromRecents="true"
             android:exported="false"
             android:resizeableActivity="true"

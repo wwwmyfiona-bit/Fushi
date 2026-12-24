@@ -218,7 +218,7 @@ DiscordPresenceStrings discordPresenceStrings() => DiscordPresenceStrings(
   episode: (int episode) => t.discord_presence_progress_episode(e: episode),
   byArtist: (String artist) => t.discord_presence_progress_by(artist: artist),
   cardsLeft: (int count) => t.discord_presence_progress_cards_left(n: count),
-  appName: 'Fushi',
+  appName: 'bebe',
   buttonProfile: t.discord_presence_button_profile,
   buttonGetApp: t.discord_presence_button_get_app,
   buttonWork: t.discord_presence_button_work,
