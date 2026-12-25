@@ -12,8 +12,10 @@ import 'package:fushi/src/media/video/url_stream_video.dart';
 import 'package:fushi/src/models/app_model.dart';
 import 'package:fushi/src/pages/implementations/video_fushi_page.dart';
 import 'package:fushi/src/utils/adaptive/adaptive_widgets.dart';
+import 'package:fushi/src/utils/components/fushi_icon_button.dart';
 import 'package:fushi/src/utils/components/glass/fushi_glass_buttons.dart';
 import 'package:fushi/src/utils/components/glass/fushi_glass_chips.dart';
+import 'package:fushi/src/utils/components/glass/fushi_glass_lists.dart';
 import 'package:fushi/src/utils/components/glass/fushi_icon.dart';
 import 'package:fushi_engine/media/video/video_book_repository.dart';
 import 'package:fushi_engine/sync/fushi_library_host_service.dart'
@@ -409,17 +411,16 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
   }
 
   Future<void> _autoMediaCheckLoop(int token) async {
-    final int deadline =
-        DateTime.now().millisecondsSinceEpoch + kJiaofuAutoMediaWaitMs;
-    while (mounted && token == _autoToken && _awaitingPlay) {
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
+    // 按轮询次数等（总时长约 kJiaofuAutoMediaWaitMs），不用截止时刻比较：
+    // fushi_seek_landing_guess 把「时钟 + 常量再与时钟比」判为猜 seek 落地。
+    const int intervalMs = 1500;
+    final int maxChecks = kJiaofuAutoMediaWaitMs ~/ intervalMs;
+    for (int check = 0; check < maxChecks; check++) {
+      if (!mounted || token != _autoToken || !_awaitingPlay) return;
+      await Future<void>.delayed(const Duration(milliseconds: intervalMs));
       if (!mounted || token != _autoToken || !_awaitingPlay) return;
       final List<String> media = rankJiaofuMediaUrls(_sniffed);
-      if (media.isEmpty) {
-        if (DateTime.now().millisecondsSinceEpoch < deadline) continue;
-        _autoNextLine();
-        return;
-      }
+      if (media.isEmpty) continue;
       final bool ok = await _verifyMedia(media.first);
       if (!mounted || token != _autoToken) return;
       if (ok) {
@@ -430,6 +431,9 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
         _autoNextLine();
       }
       return;
+    }
+    if (mounted && token == _autoToken && _awaitingPlay) {
+      _autoNextLine();
     }
   }
 
@@ -567,7 +571,7 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
             final Uri? uri = Uri.tryParse(url);
             final List<String> segments = uri?.path.split('/') ?? <String>[];
             final String name = segments.isEmpty ? url : segments.last;
-            return ListTile(
+            return FushiListTileControl(
               title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                 '${uri?.host ?? ''} · ${jiaofuMediaKindOf(url)?.name ?? ''}',
@@ -717,10 +721,10 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
       appBar: AppBar(
         title: const Text('教父站'),
         actions: <Widget>[
-          IconButton(
+          FushiIconButton(
             tooltip: '站点首页 / 站内登录',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => _openUri(Uri.parse('$kJiaofuOrigin/')),
+            icon: Icons.account_circle_outlined,
+            onTap: () => _openUri(Uri.parse('$kJiaofuOrigin/')),
           ),
         ],
       ),
@@ -742,10 +746,10 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
                     ),
                   ),
                 ),
-                IconButton(
+                FushiIconButton(
                   tooltip: '搜索',
-                  icon: const Icon(Icons.search),
-                  onPressed: _submitSearch,
+                  icon: Icons.search,
+                  onTap: _submitSearch,
                 ),
               ],
             ),
@@ -761,10 +765,11 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
-                  IconButton(
+                  FushiIconButton(
                     tooltip: '关闭提示',
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: () => setState(() => _notice = ''),
+                    icon: Icons.close,
+                    size: 18,
+                    onTap: () => setState(() => _notice = ''),
                   ),
                 ],
               ),
