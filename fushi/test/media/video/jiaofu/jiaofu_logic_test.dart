@@ -366,7 +366,7 @@ void main() {
 
   group('分片 PNG 头（TS 同步偏移）', () {
     List<int> fakeSegment({required int pngHeader}) {
-      final List<int> bytes = List<int>.filled(pngHeader, 0x89);
+      final List<int> bytes = List<int>.filled(pngHeader, 0x89, growable: true);
       // 两帧 TS 同步：0x47 间隔 188
       for (int k = 0; k < 3; k++) {
         bytes.add(0x47);
