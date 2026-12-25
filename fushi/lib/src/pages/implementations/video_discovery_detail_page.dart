@@ -31,6 +31,7 @@ import 'package:fushi/src/utils/components/fushi_design_tokens.dart';
 import 'package:fushi/src/utils/components/fushi_icon_button.dart';
 import 'package:fushi/src/utils/components/fushi_material_components.dart';
 import 'package:fushi/src/utils/components/fushi_motion_tokens.dart';
+import 'package:fushi/src/media/video/jiaofu/jiaofu_logic.dart';
 import 'package:fushi/src/utils/components/fushi_placeholder_message.dart';
 import 'package:fushi/src/utils/components/fushi_typography.dart';
 import 'package:fushi/src/utils/components/glass/fushi_glass_bars.dart';
@@ -173,9 +174,9 @@ class VideoDiscoveryActions {
   /// 把刚打过的作品名再打一遍。
   final ValueChanged<String?>? onAiAcquire;
 
-  /// 「教父站搜索」：拿作品标题直接进教父站页的站内搜索（实现在
+  /// 「教父站搜索」：把片名 / 原名 / 发行年份带进教父站页做精确匹配（实现在
   /// `media/video/jiaofu/jiaofu_source_page.dart`）。null = 宿主没接（widget 测试）。
-  final ValueChanged<String>? onSearchJiaofu;
+  final ValueChanged<JiaofuSearchSeed>? onSearchJiaofu;
 
   /// 放送日历取数端口（发现页「今日放送」小模块用；生产装配 =
   /// `loadAiringCalendarWeek` 绑定 AppModel，与完整日历页同一条取数路径）。
@@ -716,12 +717,19 @@ class _VideoDiscoveryDetailPageState extends State<VideoDiscoveryDetailPage>
           onSelected: () => onAi(item.reference.title),
         ),
       if (widget.actions.onSearchJiaofu
-          case final ValueChanged<String> onJiaofu)
+          case final ValueChanged<JiaofuSearchSeed> onJiaofu)
         MediaDetailMenuItem(
           key: const ValueKey<String>('video-discovery-detail-jiaofu'),
           icon: FushiIcons.video,
           label: '教父站搜索',
-          onSelected: () => onJiaofu(item.reference.title),
+          onSelected: () => onJiaofu(
+            JiaofuSearchSeed(
+              title: item.reference.title,
+              originalTitle: item.reference.originalTitle,
+              year: item.reference.year,
+              aliases: item.reference.aliases,
+            ),
+          ),
         ),
       if (_openDownloadsFor(item) case final VoidCallback onDownloads)
         MediaDetailMenuItem(

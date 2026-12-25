@@ -85,6 +85,7 @@ import 'package:fushi_engine/media/torrent/video_resource_provider.dart';
 import 'package:fushi_engine/media/video/discovery/video_discovery_provider.dart';
 import 'package:fushi_engine/media/video/discovery/video_discovery_service.dart';
 import 'package:fushi/src/media/video/acquisition/app_video_acquisition_assembly.dart';
+import 'package:fushi/src/media/video/jiaofu/jiaofu_logic.dart';
 import 'package:fushi/src/media/video/jiaofu/jiaofu_source_page.dart';
 import 'package:fushi/src/media/video/airing_calendar_loader.dart';
 import 'package:fushi/src/media/video/acquisition/remote_video_acquisition_session.dart';
@@ -2561,8 +2562,8 @@ class _HomePageState extends BasePageState<HomePage>
           ? _openAiVideoAcquisition
           : null,
       // 「教父站搜索」：拿作品标题直接进教父站页的站内搜索（在线源，不经下载）。
-      onSearchJiaofu: (String title) {
-        unawaited(openJiaofuSource(context, initialQuery: title));
+      onSearchJiaofu: (JiaofuSearchSeed seed) {
+        unawaited(openJiaofuSource(context, seed: seed));
       },
       // 发现页「今日放送」小模块：与完整放送日历页同一条取数路径。
       loadAiringCalendar: _loadAiringCalendarWeek,

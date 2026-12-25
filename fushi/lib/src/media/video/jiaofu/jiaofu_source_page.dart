@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:fushi/src/media/video/jiaofu/jiaofu_logic.dart';
+import 'package:fushi/src/media/video/jiaofu/jiaofu_stream_relay.dart';
 import 'package:fushi/src/media/video/url_stream_video.dart';
 import 'package:fushi/src/models/app_model.dart';
 import 'package:fushi/src/pages/implementations/video_fushi_page.dart';
@@ -18,11 +20,15 @@ import 'package:fushi_engine/sync/fushi_library_host_service.dart'
     show RemoteVideoInfo;
 
 /// 打开教父站页（在线资源库的「教父站」条目与 TMDB 海报菜单共用这一个入口）。
-Future<void> openJiaofuSource(BuildContext context, {String initialQuery = ''}) {
+///
+/// [seed] 非空 = 从 TMDB 作品详情进来：进站自动搜片名，按片名+年份精确匹配后
+/// 自动进详情、切奇异、点正片、嗅探、直接进内部播放器；匹配不到就停在结果列表
+/// 并显示原因（用户可手点）。
+Future<void> openJiaofuSource(BuildContext context, {JiaofuSearchSeed? seed}) {
   return Navigator.of(context).push<void>(
     adaptivePageRoute<void>(
       context: context,
-      builder: (_) => JiaofuSourcePage(initialQuery: initialQuery),
+      builder: (_) => JiaofuSourcePage(seed: seed),
     ),
   );
 }
@@ -30,48 +36,86 @@ Future<void> openJiaofuSource(BuildContext context, {String initialQuery = ''}) 
 /// 在线服务条目里教父站的 link 指向它自己的首页：点「打开」时进应用内页，而不是外部浏览器。
 bool isJiaofuServiceLink(Uri uri) => isJiaofuHost(uri);
 
+/// 自动换线路的总次数上限（奇异优先，其后按站内顺序；防死循环）。
+const int kJiaofuMaxAutoLineAttempts = 4;
+
+/// 自动流程在播放页等媒体地址的最长等待（毫秒）。
+const int kJiaofuAutoMediaWaitMs = 12000;
+
+/// 在详情页把线路 `<select>` 切到 [want]（option 文本包含匹配）；没有就选含「奇异」的，
+/// 再没有选第一项。返回 `{picked, index}` JSON 字符串。
+///
+/// 2026-12-25 实测：详情页的线路是 `<select>`（option 文本「暴风线路(1)」…），
+/// `selectedIndex` + change 才会换线路（换完正片链接变成 `/py/<id>/1`）。
+String jiaofuSelectLineScript(String want) {
+  return '''
+(function(){
+  var want = ${jsonEncode(want)};
+  var sels = document.querySelectorAll('select');
+  for (var i = 0; i < sels.length; i++) {
+    var s = sels[i], opts = s.options, lineOpts = 0;
+    for (var j = 0; j < opts.length; j++) {
+      if ((opts[j].textContent || '').indexOf('线路') >= 0) lineOpts++;
+    }
+    if (!lineOpts) continue;
+    var hit = -1;
+    for (var j = 0; j < opts.length; j++) {
+      if ((opts[j].textContent || '').indexOf(want) >= 0) { hit = j; break; }
+    }
+    if (hit < 0) {
+      for (var j = 0; j < opts.length; j++) {
+        if ((opts[j].textContent || '').indexOf('奇异') >= 0) { hit = j; break; }
+      }
+    }
+    if (hit < 0) hit = 0;
+    s.selectedIndex = hit;
+    s.value = opts[hit].value;
+    s.dispatchEvent(new Event('input', {bubbles: true}));
+    s.dispatchEvent(new Event('change', {bubbles: true}));
+    return JSON.stringify({picked: (opts[hit].textContent || '').replace(/\\s+/g, ' ').trim(), index: hit});
+  }
+  return JSON.stringify({picked: ''});
+})()
+''';
+}
+
+/// 读页面上所有「线路 select」的 option 文本（返回 `[[…], […]]` JSON）。
+const String _kJiaofuLineOptionsScript = r'''
+(function(){
+  var out = [];
+  var sels = document.querySelectorAll('select');
+  for (var i = 0; i < sels.length; i++) {
+    var opts = sels[i].options, lineOpts = 0, texts = [];
+    for (var j = 0; j < opts.length; j++) {
+      var t = (opts[j].textContent || '').replace(/\s+/g, ' ').trim();
+      texts.push(t);
+      if (t.indexOf('线路') >= 0) lineOpts++;
+    }
+    if (lineOpts) out.push(texts);
+  }
+  return JSON.stringify(out);
+})()
+''';
+
 /// 教父站（在线影视源）页：站内搜索 → 详情（默认奇异线路）→ 播放页嗅探 → 内部播放器。
 ///
 /// - 登录态：WebView 的 CookieManager 持久化，用户在本页（或站内登录页）登录一次即可；
 ///   代码里不保存、不打印任何账号 / Cookie / 令牌。
 /// - 嗅探：`shouldInterceptRequest` 接这个 WebView 的全部请求，把 `.m3u8/.mpd/.mp4`
 ///   收进 [_sniffed]（去重、排序见 [rankJiaofuMediaUrls]）。
-/// - 播放：选一条嗅探结果 → [UrlStreamVideoClient]（带 Referer / UA / Cookie）→
-///   [VideoFushiPage.neutralizedRemote]，字幕与查词挖矿走既有的播放页。
+/// - 播放：hls 走 [JiaofuStreamRelay] 的本地 loopback 地址（剥 PNG 头 / 改写分片
+///   地址）→ [UrlStreamVideoClient] → [VideoFushiPage.neutralizedRemote]。
+/// - 自动流程（seed 非空）：自动搜 → 精确匹配 → 自动进详情 → select 切奇异 →
+///   点正片 → 嗅探 → 直进播放器；拉流失败自动换下一条线路（上限
+///   [kJiaofuMaxAutoLineAttempts]），全失败给提示并保留手动兜底。
 class JiaofuSourcePage extends ConsumerStatefulWidget {
-  const JiaofuSourcePage({super.key, this.initialQuery = ''});
+  const JiaofuSourcePage({super.key, this.seed});
 
-  final String initialQuery;
+  final JiaofuSearchSeed? seed;
 
   @override
   ConsumerState<JiaofuSourcePage> createState() => _JiaofuSourcePageState();
 }
-
-/// 播放页线路下拉（`<select>`）选择「奇异」的脚本；返回 `{picked: '…'}`。
-///
-/// 2026-12-24 实测：`/py/<id>/1` 的线路是页内 select，默认选中「暴风」(0)，
-/// 「奇异」是第 3 项 (2)。这里按 option 文本找「奇异」；没有就选第一项。
-const String _kJiaofuSelectLineScript = r'''
-(function(){
-  var out={picked:''};
-  var sels=document.querySelectorAll('select');
-  for(var i=0;i<sels.length;i++){
-    var s=sels[i], opts=s.options, idx=-1;
-    for(var j=0;j<opts.length;j++){
-      if((opts[j].textContent||'').indexOf('奇异')>=0){idx=j;break;}
-    }
-    if(idx<0 && opts.length>0) idx=0;
-    if(opts.length>0){
-      s.selectedIndex=idx;
-      s.value=opts[idx].value;
-      s.dispatchEvent(new Event('input',{bubbles:true}));
-      s.dispatchEvent(new Event('change',{bubbles:true}));
-      out.picked=(opts[idx].textContent||'').replace(/\s+/g,' ').trim();
-    }
-  }
-  return JSON.stringify(out);
-})()
-''';
 
 class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
   final TextEditingController _query = TextEditingController();
@@ -89,10 +133,23 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
   final List<String> _sniffed = <String>[];
   final Set<String> _seenSniffed = <String>{};
 
+  // ---- 自动流程（从 TMDB 详情「教父站搜索」带 seed 进入）----
+  bool _autoMode = false;
+  bool _autoEnteredDetail = false;
+  bool _autoLinePlanStarted = false;
+  String _notice = '';
+  String _detailUrl = '';
+  List<String> _linePlan = const <String>[];
+  int _lineAttempt = 0;
+  int? _resumeLineIndex;
+  bool _awaitingPlay = false;
+  int _autoToken = 0;
+
   @override
   void initState() {
     super.initState();
-    _query.text = widget.initialQuery.trim();
+    _query.text = widget.seed?.title.trim() ?? '';
+    _autoMode = widget.seed != null;
   }
 
   @override
@@ -149,10 +206,14 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
 
     final String path = uri.path;
     if (path.startsWith('/mv/')) {
+      _detailUrl = href;
       await _probeDetail(controller);
     } else if (path.startsWith('/py/')) {
+      _autoLinePlanStarted = false;
       await _probePlay(controller);
-    } else if ((uri.queryParameters['q'] ?? '').trim().isNotEmpty) {
+      if (_awaitingPlay) _scheduleAutoMediaCheck();
+    } else if (path.startsWith('/search') ||
+        (uri.queryParameters['q'] ?? '').trim().isNotEmpty) {
       await _probeSearch(controller);
     }
   }
@@ -170,16 +231,25 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
       _lines = const <String>[];
       _episodes = const <JiaofuEpisode>[];
     });
+
+    final JiaofuSearchSeed? seed = widget.seed;
+    if (!_autoMode || _autoEnteredDetail || seed == null) return;
+    final JiaofuMatchResult result = matchJiaofuExact(hits: hits, seed: seed);
+    if (result.matched) {
+      _autoEnteredDetail = true;
+      _notice = '';
+      _openUri(jiaofuResolveHref(result.hit!.path));
+      return;
+    }
+    // 没有精确匹配 / 多候选 / 缺年份：停在结果列表，明示原因，用户可手点。
+    setState(() {
+      _autoMode = false;
+      _notice = result.reason;
+    });
   }
 
   Future<void> _probeDetail(InAppWebViewController controller) async {
-    final dynamic text = await _eval(
-      controller,
-      'document.body ? document.body.innerText : ""',
-    );
-    final List<String> lines = text is String
-        ? parseJiaofuLineNames(text)
-        : const <String>[];
+    final List<String> lines = await _readLineOptions(controller);
     final String? preferred = pickJiaofuPreferredLine(lines);
     if (!mounted) return;
     setState(() {
@@ -189,55 +259,73 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
       _episodes = const <JiaofuEpisode>[];
     });
     if (preferred != null) {
-      await _clickLine(controller, preferred);
+      await _selectLine(controller, preferred);
+      await Future<void>.delayed(const Duration(milliseconds: 900));
     }
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
     await _probeEpisodes(controller);
+
+    if (_autoMode && _autoEnteredDetail) {
+      _linePlan = _buildLinePlan(lines);
+      final int? resume = _resumeLineIndex;
+      if (resume != null || !_autoLinePlanStarted) {
+        _autoLinePlanStarted = true;
+        _resumeLineIndex = null;
+        await _autoTryLine(resume ?? 0);
+      }
+    }
   }
 
-  Future<void> _probeEpisodes(InAppWebViewController controller) async {
-    final dynamic html = await _eval(
+  Future<List<String>> _readLineOptions(InAppWebViewController controller) async {
+    final dynamic raw = await _eval(controller, _kJiaofuLineOptionsScript);
+    final List<String> optionTexts = <String>[];
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final dynamic decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final dynamic group in decoded) {
+            if (group is List) {
+              for (final dynamic text in group) {
+                if (text is String) optionTexts.add(text);
+              }
+            }
+          }
+        }
+      } on Object {
+        // 返回不是 JSON：退回文本解析。
+      }
+    }
+    final List<String> fromOptions = parseJiaofuLineOptionNames(optionTexts);
+    if (fromOptions.isNotEmpty) return fromOptions;
+    final dynamic text = await _eval(
       controller,
-      'document.documentElement.outerHTML',
+      'document.body ? document.body.innerText : ""',
     );
-    if (html is! String) return;
-    final List<JiaofuEpisode> episodes = parseJiaofuEpisodesHtml(html);
-    if (!mounted) return;
-    setState(() => _episodes = episodes);
+    if (text is String) return parseJiaofuLineNames(text);
+    return const <String>[];
   }
 
-  Future<void> _clickLine(InAppWebViewController controller, String name) async {
-    final String js =
-        '(function(){'
-        'var nodes=document.querySelectorAll("a,button,li,span,div");'
-        'var target=${jsonEncode(name)};'
-        'for(var i=0;i<nodes.length;i++){'
-        'var t=(nodes[i].textContent||"").replace(/\\s+/g," ").trim();'
-        'if(t.indexOf(target)>=0 && t.length<24){nodes[i].click();return "clicked";}'
-        '}'
-        'return "none";'
-        '})()';
-    await _eval(controller, js);
+  List<String> _buildLinePlan(List<String> lines) {
+    final String? preferred = pickJiaofuPreferredLine(lines);
+    if (preferred == null) return const <String>[];
+    final List<String> plan = <String>[preferred];
+    for (final String line in lines) {
+      if (line != preferred) plan.add(line);
+    }
+    return plan;
   }
 
-  Future<void> _onLineTapped(String line) async {
-    final InAppWebViewController? controller = _web;
-    if (controller == null) return;
-    setState(() => _activeLine = line);
-    await _clickLine(controller, line);
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
-    await _probeEpisodes(controller);
-  }
-
-  Future<void> _probePlay(InAppWebViewController controller) async {
-    final dynamic result = await _eval(controller, _kJiaofuSelectLineScript);
-    if (result is! String || result.isEmpty) return;
+  Future<void> _selectLine(
+    InAppWebViewController controller,
+    String name,
+  ) async {
+    final dynamic raw = await _eval(controller, jiaofuSelectLineScript(name));
+    if (raw is! String || raw.isEmpty) return;
     try {
-      final dynamic decoded = jsonDecode(result);
+      final dynamic decoded = jsonDecode(raw);
       if (decoded is Map && decoded['picked'] is String) {
         final String picked = (decoded['picked'] as String).trim();
         if (picked.isNotEmpty && mounted) {
-          setState(() => _activeLine = picked);
+          setState(() => _activeLine = name);
         }
       }
     } on Object {
@@ -245,26 +333,200 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
     }
   }
 
+  Future<List<JiaofuEpisode>> _probeEpisodes(
+    InAppWebViewController controller,
+  ) async {
+    final dynamic html = await _eval(
+      controller,
+      'document.documentElement.outerHTML',
+    );
+    if (html is! String) return const <JiaofuEpisode>[];
+    final List<JiaofuEpisode> episodes = parseJiaofuEpisodesHtml(html);
+    if (mounted) setState(() => _episodes = episodes);
+    return episodes;
+  }
+
+  Future<void> _onLineTapped(String line) async {
+    final InAppWebViewController? controller = _web;
+    if (controller == null) return;
+    setState(() => _activeLine = line);
+    await _selectLine(controller, line);
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    await _probeEpisodes(controller);
+  }
+
+  Future<void> _probePlay(InAppWebViewController controller) async {
+    final dynamic result = await _eval(
+      controller,
+      jiaofuSelectLineScript(kJiaofuPreferredLineKeyword),
+    );
+    if (result is! String || result.isEmpty) return;
+    try {
+      final dynamic decoded = jsonDecode(result);
+      if (decoded is Map && decoded['picked'] is String) {
+        final List<String> names = parseJiaofuLineOptionNames(
+          <String>[decoded['picked'] as String],
+        );
+        if (names.isNotEmpty && mounted) {
+          setState(() => _activeLine = names.first);
+        }
+      }
+    } on Object {
+      // 返回不是 JSON：站点改版时只是拿不到线路名，嗅探不受影响。
+    }
+  }
+
+  // ---- 自动换线路 ----
+
+  Future<void> _autoTryLine(int index) async {
+    if (!mounted) return;
+    final InAppWebViewController? controller = _web;
+    if (controller == null) return;
+    final int limit = _linePlan.length < kJiaofuMaxAutoLineAttempts
+        ? _linePlan.length
+        : kJiaofuMaxAutoLineAttempts;
+    if (index >= limit) {
+      _failAuto();
+      return;
+    }
+    _lineAttempt = index;
+    setState(() => _activeLine = _linePlan[index]);
+    await _selectLine(controller, _linePlan[index]);
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    final List<JiaofuEpisode> episodes = await _probeEpisodes(controller);
+    if (!mounted) return;
+    if (episodes.isEmpty) {
+      await _autoTryLine(index + 1);
+      return;
+    }
+    _awaitingPlay = true;
+    _openUri(jiaofuResolveHref(episodes.first.href));
+  }
+
+  void _scheduleAutoMediaCheck() {
+    final int token = ++_autoToken;
+    unawaited(_autoMediaCheckLoop(token));
+  }
+
+  Future<void> _autoMediaCheckLoop(int token) async {
+    final int deadline =
+        DateTime.now().millisecondsSinceEpoch + kJiaofuAutoMediaWaitMs;
+    while (mounted && token == _autoToken && _awaitingPlay) {
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      if (!mounted || token != _autoToken || !_awaitingPlay) return;
+      final List<String> media = rankJiaofuMediaUrls(_sniffed);
+      if (media.isEmpty) {
+        if (DateTime.now().millisecondsSinceEpoch < deadline) continue;
+        _autoNextLine();
+        return;
+      }
+      final bool ok = await _verifyMedia(media.first);
+      if (!mounted || token != _autoToken) return;
+      if (ok) {
+        _awaitingPlay = false;
+        _autoMode = false;
+        await _playMedia(media.first);
+      } else {
+        _autoNextLine();
+      }
+      return;
+    }
+  }
+
+  void _autoNextLine() {
+    _awaitingPlay = false;
+    final int next = _lineAttempt + 1;
+    final int limit = _linePlan.length < kJiaofuMaxAutoLineAttempts
+        ? _linePlan.length
+        : kJiaofuMaxAutoLineAttempts;
+    if (next >= limit) {
+      _failAuto();
+      return;
+    }
+    _resumeLineIndex = next;
+    if (_detailUrl.isEmpty) {
+      _failAuto();
+      return;
+    }
+    _openUri(Uri.parse(_detailUrl));
+  }
+
+  void _failAuto() {
+    _awaitingPlay = false;
+    _autoToken++;
+    if (!mounted) return;
+    setState(() {
+      _autoMode = false;
+      _notice = '所有线路都拉流失败，已停下：可手动选线路或点右上角嗅探列表';
+    });
+    if (_detailUrl.isNotEmpty && _currentUrl != _detailUrl) {
+      _openUri(Uri.parse(_detailUrl));
+    }
+  }
+
+  /// 用播放器同款请求头（Referer / UA）验一下这个媒体地址能不能拉：
+  /// 200 且（m3u8 时）正文以 `#EXTM3U` 开头 → 可以进播放器。
+  Future<bool> _verifyMedia(String url) async {
+    final Uri? uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final HttpClient client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final HttpClientRequest req =
+          await client.getUrl(uri).timeout(const Duration(seconds: 10));
+      if (_currentUrl.isNotEmpty) req.headers.set('Referer', _currentUrl);
+      if (_userAgent.isNotEmpty) req.headers.set('User-Agent', _userAgent);
+      final HttpClientResponse resp =
+          await req.close().timeout(const Duration(seconds: 12));
+      if (resp.statusCode != HttpStatus.ok) {
+        await resp.drain<void>();
+        return false;
+      }
+      if (jiaofuMediaKindOf(url) != JiaofuMediaKind.hls) {
+        await resp.drain<void>();
+        return true;
+      }
+      final List<int> head = <int>[];
+      await for (final List<int> chunk in resp) {
+        head.addAll(chunk);
+        if (head.length >= 16) break;
+      }
+      return String.fromCharCodes(head.take(16)).startsWith('#EXTM3U');
+    } on Object {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<void> _playMedia(String url) async {
     final Uri? uri = Uri.tryParse(url);
     if (uri == null) return;
-    String cookie = '';
-    try {
-      final List<Cookie> cookies = await CookieManager.instance().getCookies(
-        url: WebUri.uri(uri),
-      );
-      cookie = cookies.map((Cookie c) => '${c.name}=${c.value}').join('; ');
-    } on Object {
-      cookie = '';
-    }
     final Map<String, String> headers = <String, String>{
       if (_currentUrl.isNotEmpty) 'Referer': _currentUrl,
       if (_userAgent.isNotEmpty) 'User-Agent': _userAgent,
-      if (cookie.isNotEmpty) 'Cookie': cookie,
     };
+
+    // hls 走本地 loopback 中继（剥 PNG 头 / 改写分片地址，见 jiaofu_stream_relay.dart）。
+    JiaofuStreamRelay? relay;
+    String playUrl = url;
+    Map<String, String> playerHeaders = headers;
+    if (jiaofuMediaKindOf(url) == JiaofuMediaKind.hls) {
+      try {
+        relay = await JiaofuStreamRelay.start(
+          playlistUrl: url,
+          headers: headers,
+        );
+        playUrl = relay.localPlaylistUrl;
+        playerHeaders = const <String, String>{};
+      } on Object {
+        relay = null;
+      }
+    }
+
     final UrlStreamVideoClient client = UrlStreamVideoClient(
-      streamUrl: url,
-      httpHeaderFields: headers,
+      streamUrl: playUrl,
+      httpHeaderFields: playerHeaders,
     );
     final VideoBookRepository repo = VideoBookRepository(
       ref.read(fushiDatabaseProvider),
@@ -276,7 +538,10 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
       id: 'jiaofu:$url',
       title: title,
     );
-    if (!mounted) return;
+    if (!mounted) {
+      await relay?.close();
+      return;
+    }
     await Navigator.of(context).push<void>(
       adaptivePageRoute<void>(
         context: context,
@@ -287,6 +552,7 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
         ),
       ),
     );
+    await relay?.close();
   }
 
   void _showSniffSheet(List<String> media) {
@@ -484,12 +750,35 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
               ],
             ),
           ),
+          if (_notice.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 4, 6),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      _notice,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭提示',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(() => _notice = ''),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: Stack(
               children: <Widget>[
                 InAppWebView(
                   initialUrlRequest: URLRequest(
-                    url: WebUri.uri(jiaofuSearchUri(_query.text)),
+                    url: WebUri.uri(
+                      widget.seed != null
+                          ? jiaofuSearchUri(widget.seed!.title)
+                          : jiaofuSearchUri(_query.text),
+                    ),
                   ),
                   initialSettings: InAppWebViewSettings(
                     javaScriptEnabled: true,
