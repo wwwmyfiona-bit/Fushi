@@ -414,7 +414,7 @@ class _JiaofuSourcePageState extends ConsumerState<JiaofuSourcePage> {
     // 按轮询次数等（总时长约 kJiaofuAutoMediaWaitMs），不用截止时刻比较：
     // fushi_seek_landing_guess 把「时钟 + 常量再与时钟比」判为猜 seek 落地。
     const int intervalMs = 1500;
-    final int maxChecks = kJiaofuAutoMediaWaitMs ~/ intervalMs;
+    const int maxChecks = kJiaofuAutoMediaWaitMs ~/ intervalMs;
     for (int check = 0; check < maxChecks; check++) {
       if (!mounted || token != _autoToken || !_awaitingPlay) return;
       await Future<void>.delayed(const Duration(milliseconds: intervalMs));
