@@ -1,0 +1,80 @@
+name: Quick check (analyze + jiaofu unit tests)
+
+# 手动触发的「快速检查」：只跑 flutter analyze + 教父站纯函数单测（几分钟级，不出 APK）。
+# 与完整构建（release.yml / _build-android.yml / main.yml）完全分开，不改它们任何触发方式。
+#
+# 触发方式：
+#   GitHub 网页：Actions → 本 workflow → Run workflow → 选分支（personal）→ Run
+#   CLI：gh workflow run quick-check.yml --ref personal
+#
+# 可选输入：
+#   test_path: flutter test 的文件（默认教父站单测）
+#   analyze:   是否跑 flutter analyze（默认 true）
+on:
+  workflow_dispatch:
+    inputs:
+      test_path:
+        description: 'flutter test 的测试文件（默认教父站单测）'
+        required: false
+        default: 'test/media/video/jiaofu/jiaofu_logic_test.dart'
+      analyze:
+        description: '是否跑 flutter analyze'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        env:
+          FUSHI_CI_EFFECT: none
+
+      - uses: ./.github/actions/setup-fushi-flutter
+        env:
+          FUSHI_CI_EFFECT: none
+
+      - name: Patched pub packages + Flutter SDK patches (before pub get)
+        env:
+          FUSHI_CI_EFFECT: none
+        run: |
+          chmod +x ci/apply-patches.sh
+          bash ci/apply-patches.sh
+
+      - name: Flutter pub get
+        working-directory: fushi
+        env:
+          FUSHI_CI_EFFECT: none
+        run: flutter pub get --enforce-lockfile
+
+      - name: Generate i18n
+        uses: ./.github/actions/gen-i18n
+        env:
+          FUSHI_CI_EFFECT: none
+
+      - name: Generate Flutter GPU shader bundles
+        uses: ./.github/actions/gen-shader-bundles
+        env:
+          FUSHI_CI_EFFECT: none
+
+      - name: flutter analyze
+        if: ${{ inputs.analyze }}
+        working-directory: fushi
+        env:
+          FUSHI_CI_EFFECT: none
+        run: flutter analyze
+
+      - name: flutter test (jiaofu logic)
+        working-directory: fushi
+        env:
+          FUSHI_CI_EFFECT: none
+        run: flutter test --no-pub "${{ inputs.test_path }}"
